@@ -207,6 +207,7 @@ software-verifier 不只「被调用」，还能**作为 MCP client 去检查另
 | `electron` | Electron 桌面 | 完整 `playwright` | `--app <main.js>` |
 | `miniprogram` | 微信小程序 | `miniprogram-automator` + 开发者工具 | `--app <工程根>` |
 | `appium` | iOS/Android 原生 | `webdriverio` + Appium | `--platform android\|ios` `--caps <caps.json>` |
+| `os`（v1.12.0） | **Windows 桌面软件**（真实鼠标+键盘） | `pywinauto` + `win32gui`；须先开好被测软件 | `--os-input` `--target <标题子串>` |
 
 > `miniprogram`/`appium` 按官方 API 实现但**未在沙盒实跑校准**；`browser`/`electron` 共用 DOM 原语、行为一致。
 
@@ -407,3 +408,40 @@ v1.4.4 拆成两层，顺序即优先级：
 
 - AI 功能真实消耗额度、耗时（单次 1~2 分钟）。先 `--ui-only` 跑界面，再按需 `--ai on`。
 - 文件型功能（上传/下载 Excel、导入 JSON）用 `fillSel` 配 `<input type=file>` 或引擎 `fileSel` 步骤，需准备测试文件。
+
+## 真实鼠标/键盘（v1.12.0 · `--driver os`）
+
+按真人方式验证**桌面软件**：不发 DOM 事件，而是走 OS 级输入——真实鼠标移动/点击 + 真实键盘键入。
+
+```bash
+# 1) 先手动把被测软件开好（记事本/IDE/客户端的窗口）
+# 2) 跑：--driver os 必须配 --os-input 才允许真实输入
+node verify.cjs --driver os --os-input --target 记事本 --spec s.json
+```
+
+| 参数 | 说明 |
+|---|---|
+| `--driver os` | 选桌面驱动（引擎加载 `drivers/os.js`） |
+| `--os-input` | **必须显式开**。真实鼠标/键盘不可逆，默认关；未开时所有输入步骤返回 `os-input-disabled`（fail-closed，绝不降级成假绿） |
+| `--target <标题子串>` | 限定操作窗口。点击坐标若落在该窗口矩形外 → `TARGET_MISMATCH` 拒绝执行 |
+
+**新增 4 个 step（`engine.cjs` 白名单）**：
+
+| do | 字段 | 说明 |
+|---|---|---|
+| `clickAt` | `x`,`y`,`button?`,`double?` | 在屏幕绝对坐标真实点一下（越出 `--target` 窗口即拒绝） |
+| `typeText` | `text` | 调 `pywinauto.keyboard.send_keys` 真实键入 |
+| `sendKeys` | `keys` | 发送键序列/热键（如 `^s` 保存、`{ENTER}`） |
+| `scroll` | `x`,`y`,`delta` | 滚轮滚动 |
+
+选择器（`clickSel`/`clickText`/`fillSel` 在 os 驱动下解析 UIA 树）：`aid:<自动化ID>`、`#<aid>`、`name:<包含>`、`cls:<类名>`。
+
+**三层栈**：`drivers/os.js`（驱动）→ `drivers/os-input.cjs`（常驻桥客户端，单次 `spawn`、行协议 JSON-RPC）→ `os-input-bridge.py`（OS 级注入，`pywinauto` + `win32gui`）。输入能力口径对齐 `D:\屏幕视觉`（`screen_sense_mcp/action_impl.py`、`preset_sequence/live_adapter.py`、`macro/macro_player.py`）。
+
+**边界与已知限制**：
+- 只对 **UIA 可命名控件**做 `name:` 匹配；Win11 记事本编辑区 UIA name 是「文本编辑器」而非内容，因此"内容级读回"需另走 Win32/WinUI 通道（当前不支持）。
+- UAC 提权窗口拦不住真实输入；回放/验证期间不要手动操作鼠标键盘。
+- os 驱动不做网页导航（`goto` 段跳过）。
+- 与 `browser` 共用一套 spec 结构；`exec`/`assertEval` 是页面内 JS，os 驱动没有 DOM，勿用。
+
+**实测证据（v1.12.0，真机）**：记事本上 `clickText`→真实点击落点 `(654,511)`、`typeText`→状态栏列号 1→28→55（键入确实生效）、点击 `(1,1)`→`TARGET_MISMATCH` 被拒；`verify.cjs --driver os --os-input` 跑 spec 得 `F01 PASS` + 真实截图。
