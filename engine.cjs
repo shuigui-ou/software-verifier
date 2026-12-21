@@ -52,6 +52,26 @@ async function runStep(drv, step, ctx) {
       return await drv.clickText(step.text, step.nth || 0);
     case 'clickSel':
       return await drv.clickSel(step.sel, step.nth || 0);
+    // v1.12.0：OS 级真实鼠标/键盘步骤（os 驱动专用；其他驱动明确失败，不静默通过）
+    case 'clickAt': {
+      if (typeof drv.clickAt !== 'function') return { ok: false, err: '当前驱动不支持 clickAt（仅 os 驱动）' };
+      const r = await drv.clickAt(step.x, step.y, { button: step.button, double: step.double });
+      if (r.ok) return { ok: true, via: 'real-mouse', clicked: r.clicked };
+
+      return r;
+    }
+    case 'typeText': {
+      if (typeof drv.typeText !== 'function') return { ok: false, err: '当前驱动不支持 typeText（仅 os 驱动）' };
+      return await drv.typeText(step.text || step.value || '');
+    }
+    case 'sendKeys': {
+      if (typeof drv.sendKeys !== 'function') return { ok: false, err: '当前驱动不支持 sendKeys（仅 os 驱动）' };
+      return await drv.sendKeys(step.keys || '');
+    }
+    case 'scroll': {
+      if (typeof drv.scroll !== 'function') return { ok: false, err: '当前驱动不支持 scroll（仅 os 驱动）' };
+      return await drv.scroll(step.x, step.y, step.delta || 0);
+    }
     case 'fillSel':
       return await drv.fillSel(step.sel, step.value || '');
     case 'fileSel':
