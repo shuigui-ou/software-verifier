@@ -224,7 +224,7 @@ if (!opt.spec && opt.skill) {
 }
 
 if (!opt.spec || !opt.url) {
-  console.error('用法: node verify.cjs --spec <spec.json> --url <baseUrl> [--skill <skill目录> 自动定位 spec] [--driver browser|electron|miniprogram|appium] [--out <dir>] [--evolve on] [--strict-env（把环境噪声也计入 FAIL）] [--question（强制按 6 类重问，答案纳入对账）] [--no-question（硬关追问，不弹确认）] [--allow-api（显式开启 api/openapi 网络步骤与断言）] [--exclude <功能ID,...>] [--ablate[=k]（受控消融：基线+去因子）] [--ablate-out <dir>]');
+  console.error('用法: node verify.cjs --spec <spec.json> --url <baseUrl> [--skill <skill目录> 自动定位 spec] [--driver browser|electron|miniprogram|appium|os] [--os-input（真实鼠标/键盘，默认关）] [--target <窗口标题子串>] [--out <dir>] [--evolve on] [--strict-env（把环境噪声也计入 FAIL）] [--question（强制按 6 类重问，答案纳入对账）] [--no-question（硬关追问，不弹确认）] [--allow-api（显式开启 api/openapi 网络步骤与断言）] [--exclude <功能ID,...>] [--ablate[=k]（受控消融：基线+去因子）] [--ablate-out <dir>]');
   process.exit(2);
 }
 
