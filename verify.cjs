@@ -172,6 +172,8 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--ai') opt.ai = args[++i];
   else if (a === '--driver') opt.driver = args[++i];
   else if (a === '--app') opt.app = args[++i];
+  // v1.12.0：--target <窗口标题子串>（os 驱动限定只在该窗口内操作；也作 --app 的别名）
+  else if (a === '--target') { opt.target = args[++i]; if (!opt.app) opt.app = opt.target; }
   else if (a === '--platform') opt.platform = args[++i];
   else if (a === '--caps') opt.caps = args[++i];
   else if (a === '--appium-url') opt.appiumUrl = args[++i];
@@ -198,6 +200,8 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--question') opt.question = true;
   // v1.10.0：--no-question 硬关（永不问；已存补充点仍静默自动注入）
   else if (a === '--no-question') opt.noQuestion = true;
+  // v1.12.0：--os-input 显式允许真实鼠标/键盘（默认禁止，防误点屏幕；os 驱动必需）
+  else if (a === '--os-input') opt.osInput = true;
   else if (a === '--allow-api') opt.allowApi = true;
 }
 // --skill：零代码验收其他 skill——自动定位其目录下的 spec 并跑完整验证
@@ -355,7 +359,11 @@ function loadDriver(name) {
     const { createAppiumDriver } = require(SKILL_DIR + '/drivers/appium.js');
     return createAppiumDriver(pwCore);
   }
-  throw new Error('未知驱动: ' + name + '（支持 browser|electron|miniprogram|appium）');
+  if (name === 'os') {
+    const { createOsDriver } = require(SKILL_DIR + '/drivers/os.js');
+    return createOsDriver();
+  }
+  throw new Error('未知驱动: ' + name + '（支持 browser|electron|miniprogram|appium|os）');
 }
 
 // ---------- 步骤执行（驱动无关，委托 engine.cjs） ----------
@@ -595,7 +603,16 @@ try { Sup = require('./evolution-supervisor.cjs'); } catch (_e) { Sup = null; SU
   const errors = []; // 全局错误（最终汇总）
   try {
     drv = loadDriver(opt.driver);
-    drv.setHeal(opt.heal);
+    // 真实鼠标/键盘（v1.12.0）：默认禁止；os 驱动必须显式 --os-input 才开启真实输入。
+    if (opt.osInput) process.env.SV_OS_INPUT = '1';
+    if (opt.driver === 'os' && !opt.osInput) {
+      throw new Error('os 驱动需要显式 --os-input（真实鼠标/键盘不可逆，默认关；详见 SKILL.md「真实鼠标/键盘」）');
+    }
+    if (typeof drv.setHeal === 'function') drv.setHeal(opt.heal);
+    // v1.12.0：os 驱动按 --target 设定目标窗口（所有真实输入仅限该窗口矩形内）。
+    if (opt.driver === 'os' && typeof drv.setTarget === 'function') {
+      drv.setTarget(opt.target || opt.app || null);
+    }
 
     // ---------- 进化闭环（读取侧 + 行为改变）：启动前自愈预检 ----------
     // 从引擎"学到的复发记忆"判定该动作是否有"端口占用"类复发风险（**证据驱动**：只有本机学到过才动作；
@@ -613,7 +630,7 @@ try { Sup = require('./evolution-supervisor.cjs'); } catch (_e) { Sup = null; SU
       }
     } catch (_e) { /* 预检失败不影响主流程 */ }
 
-    await drv.launch({ appPath: opt.app, platform: opt.platform, caps: opt.caps, appiumUrl: opt.appiumUrl, appiumPort: opt.appiumPort, port: opt.port });
+    await drv.launch({ appPath: opt.app, platform: opt.platform, caps: opt.caps, appiumUrl: opt.appiumUrl, appiumPort: opt.appiumPort, port: opt.port, target: opt.target });
     log('=== software-verifier [' + opt.driver + ']: ' + spec.name + ' @ ' + BASE + ' ===');
 
     // ---------- 进化闭环（网络类）：导航前等待目标可达 + 导航重试 ----------
@@ -631,13 +648,18 @@ try { Sup = require('./evolution-supervisor.cjs'); } catch (_e) { Sup = null; SU
     } catch (_e) { /* 网络预检失败不影响主流程 */ }
 
     // 启动即导航到被测地址（命中网络风险时带重试）
+    // v1.12.0：os 驱动（OS 级真实鼠标/键盘）没有"网页导航"概念 —— 目标是桌面窗口，
+    //   导航失败不再致命（之前用 BASE 占位会让 os 驱动必须传假 URL 才能启动）。
+    //   ⚠ 对 os 驱动不调用 drv.goto()：否则会真的走浏览器导航逻辑。
     const gotoAttempts = netRisky ? 3 : 1;
     let gotoOk = false, gotoErr = null;
-    for (let i = 0; i < gotoAttempts; i++) {
-      try { await drv.goto(BASE + '/'); gotoOk = true; if (i > 0) log('🛡 导航重试成功（第 ' + (i + 1) + ' 次）'); break; }
-      catch (e) { gotoErr = e; if (i < gotoAttempts - 1) await drv.wait(800); }
+    if (opt.driver !== 'os') {
+      for (let i = 0; i < gotoAttempts; i++) {
+        try { await drv.goto(BASE + '/'); gotoOk = true; if (i > 0) log('🛡 导航重试成功（第 ' + (i + 1) + ' 次）'); break; }
+        catch (e) { gotoErr = e; if (i < gotoAttempts - 1) await drv.wait(800); }
+      }
+      if (!gotoOk) throw (gotoErr || new Error('导航失败: ' + BASE));
     }
-    if (!gotoOk) throw (gotoErr || new Error('导航失败: ' + BASE));
     await drv.wait(1000);
 
     if (spec.setup) for (const s of spec.setup) { const r = await runStep(drv, s); if (!r.ok) log('  setup 步骤失败: ' + (r.err || '')); }
