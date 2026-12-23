@@ -91,8 +91,16 @@ function connect(opts) {
   }
   function close() {
     closed = true;
+    for (const p of pending.values()) { try { clearTimeout(p.timer); } catch (_e) {} }
+    pending.clear();
+    try { child.removeAllListeners('exit'); } catch (_e) {}
+    try { child.stdout.removeAllListeners('data'); } catch (_e) {}
+    try { child.stderr.removeAllListeners('data'); } catch (_e) {}
     try { child.stdin.end(); } catch (_e) {}
     try { child.kill(); } catch (_e) {}
+    // 还不行就强杀：防止 node 被未结束的管道/句柄卡住事件循环（verify 跑完不退出）
+    try { if (child.exitCode === null && child.killed === false) child.kill('SIGKILL'); } catch (_e) {}
+    try { child.unref(); } catch (_e) {}
   }
   return { enabled: true, call, close };
 }
