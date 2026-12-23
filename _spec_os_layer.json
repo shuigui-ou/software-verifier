@@ -1,0 +1,16 @@
+{
+  "app": "记事本（层结构验证）",
+  "features": [
+    { "id": "F01", "name": "层结构造层/复用 + 层 bbox 真实点击", "type": "ui",
+      "steps": [
+        { "do": "layer" },
+        { "do": "clickText", "text": "文本编辑器" },
+        { "do": "typeText", "text": "层结构验证OK" },
+        { "do": "screenshot", "name": "F01_layer_click" }
+      ],
+      "asserts": [
+        { "sel": "name:文本编辑器", "min": 1, "desc": "编辑区元素存在" }
+      ]
+    }
+  ]
+}
