@@ -33,6 +33,8 @@ function createOsDriver() {
   let featureErrors = [];
   let optsRef = null;
   let rawUnits = [];          // 最近一次 UIA 层（供 clickText/clickSel 找 bounds）
+  let layerAsset = null;      // 当前窗口的层资产（v1.12.2：造层/复用层，点击坐标来自层 bbox）
+  let layerOpt = { build: true }; // { build:boolean } —— 是否允许造层/重造（对应 --layer / --layer-build）
 
   function _hint(name, fallback) {
     const n = name || '';
@@ -57,7 +59,87 @@ function createOsDriver() {
     return { ok: true };
   }
 
-  function setTarget(t) { target = t || null; }
+  // 归一化 target：字符串标题 → { title, hwnd:null }；对象原样保留；空 → null
+  // （verify 启动段传的是 string「记事本」，若直接存 string，ensureLayer 里 target.title 为
+  //  undefined → 报 LAYER_NO_TARGET；所以这里统一成对象形状。）
+  function setTarget(t) {
+    if (!t) { target = null; return; }
+    if (typeof t === 'string') { target = { title: t, hwnd: null }; return; }
+    if (typeof t === 'object') { target = { title: t.title || null, hwnd: t.hwnd || null }; return; }
+    target = null;
+  }
+
+  // 层资产选项：build=true 允许无资产时造层/重造；build=false 只复用（缺层即失败，不盲点）
+  function setLayerOpt(o) { layerOpt = Object.assign({ build: true }, o || {}); }
+
+  // 桥连接是幂等的：captureLayer/clickAt 可能在 launch 之前被调用（verify 启动即造层），
+  // 所以任何入口先 ensureBridge，不依赖 launch 的时序。
+  function ensureBridge() {
+    if (bridge && bridge.enabled) return bridge;
+    bridge = connect({});
+    return bridge;
+  }
+
+  // ---- 层结构（v1.12.2：造层先于操作，点击坐标来自层 bbox） ----
+  // 与 D:\屏幕视觉 宪章口径一致：进入未见界面先造层；已有层资产且命中则复用；
+  // 尺寸/结构失配（stale）触发重造。缺层且不允许造层 → 明确失败（不静默退回写死坐标）。
+  async function ensureLayer() {
+    if (!ensureBridge().enabled) return { ok: false, err: 'os-input-disabled' };
+    if (!target || (!target.title && !target.hwnd)) return { ok: false, err: 'LAYER_NO_TARGET: 未指定目标窗口（--target）' };
+    const r = await bridge.call('layer', {
+      target: target.title || '',
+      hwnd: target.hwnd || 0,
+      register: !!layerOpt.build,
+    });
+    if (!r || !r.ok) return { ok: false, err: (r && (r.error || (r.result && r.result.error))) || 'layer 失败' };
+    layerAsset = r.result || null;
+    return { ok: true, layer: layerAsset };
+  }
+
+  // 按层号取该层全部区域（L1 大区块 / L2 区块内元素 / L3 叶子）
+  function layerRegions(lv) {
+    const rs = (layerAsset && layerAsset.regions) || [];
+    if (!lv) return rs;
+    const n = parseInt(lv, 10);
+    if (isNaN(n)) return rs;
+    return rs.filter((x) => parseInt(x.layer, 10) === n);
+  }
+
+  // 在层资产里按「sel 选择器 / text 文本」找区域；找层失败时返回 null（调用方退回 UIA 树）
+  function _layerMatch(sel, text) {
+    const rs = layerRegions(0);
+    if (!rs.length) return null;
+    const hit = rs.filter((r) => {
+      const nm = r.name || '';
+      if (sel) {
+        if (sel.startsWith('aid:')) return (r.automation_id || '') === sel.slice(4);
+        if (sel.startsWith('name:')) return nm.includes(sel.slice(5));
+        if (sel.startsWith('cls:')) return (r.class_name || '') === sel.slice(4);
+        if (sel.startsWith('#')) return (r.automation_id || '') === sel.slice(1);
+        if (sel.startsWith('layer:')) return String(r.layer) === sel.slice(6);
+      }
+      if (text) return nm.includes(text);
+      return false;
+    });
+    // 优先叶子层（L3），没有则退化到任意层（同名的区块也能点）
+    const leaf = hit.filter((r) => parseInt(r.layer, 10) === 3);
+    const pick = leaf.length ? leaf : hit;
+    if (!pick.length) return null;
+    // 选面积最小的那块（同名元素里点最精确的）
+    pick.sort((a, b) => ((a.bbox[2] - a.bbox[0]) * (a.bbox[3] - a.bbox[1])) - ((b.bbox[2] - b.bbox[0]) * (b.bbox[3] - b.bbox[1])));
+    return pick[0];
+  }
+
+  // 层 bbox 中心 → 屏幕绝对坐标（bbox 已是屏幕绝对；保留按窗口 origin 换算的入口，便于将来相对坐标资产）
+  function _layerCenter(region) {
+    const b = region && region.bbox;
+    if (!b || b.length < 4) return null;
+    const scale = (layerAsset && layerAsset.scale) || [1, 1];
+    const origin = (layerAsset && layerAsset.origin) || [0, 0];
+    const x = Math.round(origin[0] + ((b[0] + b[2]) / 2) * scale[0]);
+    const y = Math.round(origin[1] + ((b[1] + b[3]) / 2) * scale[1]);
+    return [x, y];
+  }
 
   async function focus(title) {
     const r = await bridge.call('focus', { title: title || (target && target.title) || '' });
@@ -117,6 +199,19 @@ function createOsDriver() {
   }
 
   async function clickSel(sel, nth) {
+    // v1.12.2 层结构：先查/造层资产（造层先于操作），坐标取自层 bbox；无层才退回 UIA 树
+    const lr = await ensureLayer();
+    if (lr.ok) {
+      const region = _layerMatch(sel, null);
+      if (region) {
+        const c = _layerCenter(region);
+        if (c) {
+          const r2 = await clickAt(c[0], c[1], {});
+          if (r2.ok) return { ok: true, via: 'real-mouse', coord_source: 'layer_bbox', layer: region.layer, ref: region.ref || null, coords: c };
+          return r2;
+        }
+      }
+    }
     const t = await refreshTree();
     if (!t.ok) return { ok: false, err: t.err };
     const cands = _matchUnits(sel, null);
@@ -126,11 +221,23 @@ function createOsDriver() {
     if (!b) return { ok: false, err: '元素无 bounds，不能真实点击: ' + sel };
     const x = Math.round(b[0] + b[2] / 2), y = Math.round(b[1] + b[3] / 2);
     const r = await clickAt(x, y, {});
-    if (r.ok) return { ok: true, via: 'real-mouse', ref: u.ref || null, coords: [x, y] };
+    if (r.ok) return { ok: true, via: 'real-mouse', coord_source: 'uia_bounds', ref: u.ref || null, coords: [x, y] };
     return r;
   }
 
   async function clickText(text, nth) {
+    const lr = await ensureLayer();
+    if (lr.ok) {
+      const region = _layerMatch(null, text);
+      if (region) {
+        const c = _layerCenter(region);
+        if (c) {
+          const r2 = await clickAt(c[0], c[1], {});
+          if (r2.ok) return { ok: true, via: 'real-mouse', coord_source: 'layer_bbox', layer: region.layer, ref: region.ref || null, coords: c };
+          return r2;
+        }
+      }
+    }
     const t = await refreshTree();
     if (!t.ok) return { ok: false, err: t.err };
     const cands = _matchUnits(null, text);
@@ -219,10 +326,17 @@ function createOsDriver() {
 
   async function captchOnError() { return { ok: false }; }
 
+  async function captureLayer() {
+    const lr = await ensureLayer();
+    if (!lr.ok) return { ok: false, err: lr.err };
+    return { ok: true, layer: layerAsset };
+  }
+
   const drv = {
     type: 'os',
-    launch, setTarget, focus,
+    launch, setTarget, setLayerOpt, focus,
     clickAt, clickSel, clickText, fillSel, fillNear, typeText, sendKeys, scroll,
+    captureLayer, layerRegions,
     rawUnitsFor,
     goto, wait, waitSel, waitText, screenshot, bodyText, countSel, assertEval, exec, fileSel,
     getBusyDone, preFeatureCleanup, close,
