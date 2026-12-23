@@ -1,7 +1,7 @@
 {
   "display_name": "软件功能全量验证器",
   "slug": "software-verifier",
-  "version": "1.12.2",
+  "version": "1.12.4",
   "category": "开发工具",
   "tags": [
     "软件测试",
