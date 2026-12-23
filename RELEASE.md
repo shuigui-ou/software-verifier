@@ -200,3 +200,30 @@ agent-evolution 不再只当 E 类错误的守门员：
 
 **知识库**：52 条 / 1288 命中 / 43 条已共享（本次只做匿名化，未增删条目）。
 ```
+
+
+## 10. v1.12.2 Release 说明（已发 2026-12-23）
+
+> Tag：`v1.12.2`（基于 `master`）；Title：`v1.12.2 · 层结构（先造层再操作）`
+> 同步方式：`gh_publish.py`（102 文件 ok=102 fail=0）+ `gh_release.py --version 1.12.2`。
+> **发版前置**：SkillHub 需重传 zip（无图片，纯文本）。
+
+```markdown
+## 软件功能全量验证器 v1.12.2
+
+**层结构 —— 先造层再操作，点击坐标来自层 bbox**
+
+**背景**：按 `D:\屏幕视觉` 宪章「任何要求，优先造层」，os 驱动进入未见界面的第一步是把界面切成层并落盘；此前 UIA 平铺 units + bounds 中心点击 + 写死 `clickAt` 坐标，属宪章判定的「跑偏」做法。
+
+**层号（确定性口径，不依赖 VLM）**：L1 = 顶层容器（面积 ≥ 60% 窗口包络，或包含 ≥ 70% 其他元素）／L2 = 中间容器／L3 = 叶子（按钮、输入框、文本）。
+
+**层资产**：`layers/layer_<window_class>.json`（`SV_LAYER_DIR` 可覆盖），字段 `{ref, role, name, layer, bbox, automation_id, class_name}` + `layer_totals` + `image_size/origin/scale`；只存几何不存截图。跨应用只复用方法、不复用层实例（按 `window_class` 精确匹配）。
+
+**三态**：无资产 → 需造层（默认授权）；有资产且未 stale → `layer_reuse` 不重造；窗口尺寸变化 > 2px → `stale` 提示重造。
+
+**命令行**：`--layer-build` 强制造层；`--layer` 只复用层；新增 `layer` 步骤（返回 `layer_totals`）；点击步骤记录 `coord_source: layer_bbox | uia_bounds`。
+
+**修根因（本轮真机暴露）**：verify 启动段传 string「记事本」给 `setTarget`，而 `setTarget` 直接存 string → `ensureLayer` 检查 `target.title` 为 undefined → 报 `LAYER_NO_TARGET`。修法：`setTarget` 归一化（string → `{title, hwnd:null}`；object 保留）。同轮修 `os-input.cjs close()`：Windows 上 child.kill 后管道/句柄仍挂住事件循环 → verify 跑完 4 分钟不退出；修法：close 摘 listener + stdin.end + kill + SIGKILL + unref。
+
+**真机证据**：`verify.cjs --driver os --os-input --target 记事本` → `result.layer={ok:true,source:'layer_reuse',reused:true,stale:false,layer_totals:{1:1,2:3,3:16},window_class:'Notepad'}`；步骤记录 `layer:layer_bbox` / `clickText:layer_bbox`；F01 PASS、exit 0；新增 `test/os-layer.test.cjs` 6/6 通过。
+```
