@@ -1,0 +1,303 @@
+{
+  "schema_version": "sv-layer-1",
+  "window_class": "Notepad",
+  "window_title": "无标题 - 记事本",
+  "source": "uia_layer_build",
+  "image_size": [
+    700,
+    500
+  ],
+  "origin": [
+    200,
+    150
+  ],
+  "regions": [
+    {
+      "layer": 1,
+      "ref": "uia:15",
+      "role": "Edit",
+      "name": "文本编辑器",
+      "automation_id": "15",
+      "class_name": "Edit",
+      "bbox": [
+        208,
+        201,
+        892,
+        620
+      ]
+    },
+    {
+      "layer": 2,
+      "ref": "uia:1025",
+      "role": "StatusBar",
+      "name": "状态栏",
+      "automation_id": "1025",
+      "class_name": "msctls_statusbar32",
+      "bbox": [
+        208,
+        620,
+        892,
+        642
+      ]
+    },
+    {
+      "layer": 2,
+      "ref": "uia:MenuBar",
+      "role": "MenuBar",
+      "name": "应用程序",
+      "automation_id": "MenuBar",
+      "class_name": "",
+      "bbox": [
+        208,
+        181,
+        892,
+        200
+      ]
+    },
+    {
+      "layer": 2,
+      "ref": "uia:NonClientVerticalScrollBar",
+      "role": "ScrollBar",
+      "name": "垂直滚动条",
+      "automation_id": "NonClientVerticalScrollBar",
+      "class_name": "",
+      "bbox": [
+        875,
+        201,
+        892,
+        620
+      ]
+    },
+    {
+      "layer": 3,
+      "ref": "uia:  第 1 行，第 1 列",
+      "role": "Text",
+      "name": "  第 1 行，第 1 列",
+      "automation_id": "",
+      "class_name": "",
+      "bbox": [
+        464,
+        622,
+        602,
+        642
+      ]
+    },
+    {
+      "layer": 3,
+      "ref": "uia: Windows (CRLF)",
+      "role": "Text",
+      "name": " Windows (CRLF)",
+      "automation_id": "",
+      "class_name": "",
+      "bbox": [
+        654,
+        622,
+        772,
+        642
+      ]
+    },
+    {
+      "layer": 3,
+      "ref": "uia: UTF-8",
+      "role": "Text",
+      "name": " UTF-8",
+      "automation_id": "",
+      "class_name": "",
+      "bbox": [
+        774,
+        622,
+        876,
+        642
+      ]
+    },
+    {
+      "layer": 3,
+      "ref": "uia:最小化",
+      "role": "Button",
+      "name": "最小化",
+      "automation_id": "",
+      "class_name": "",
+      "bbox": [
+        753,
+        151,
+        800,
+        181
+      ]
+    },
+    {
+      "layer": 3,
+      "ref": "uia:关闭",
+      "role": "Button",
+      "name": "关闭",
+      "automation_id": "",
+      "class_name": "",
+      "bbox": [
+        846,
+        151,
+        893,
+        181
+      ]
+    },
+    {
+      "layer": 3,
+      "ref": "uia:最大化",
+      "role": "Button",
+      "name": "最大化",
+      "automation_id": "",
+      "class_name": "",
+      "bbox": [
+        800,
+        151,
+        846,
+        181
+      ]
+    },
+    {
+      "layer": 3,
+      "ref": "uia:格式(O)",
+      "role": "MenuItem",
+      "name": "格式(O)",
+      "automation_id": "",
+      "class_name": "",
+      "bbox": [
+        313,
+        181,
+        369,
+        200
+      ]
+    },
+    {
+      "layer": 3,
+      "ref": "uia:帮助(H)",
+      "role": "MenuItem",
+      "name": "帮助(H)",
+      "automation_id": "",
+      "class_name": "",
+      "bbox": [
+        423,
+        181,
+        478,
+        200
+      ]
+    },
+    {
+      "layer": 3,
+      "ref": "uia:查看(V)",
+      "role": "MenuItem",
+      "name": "查看(V)",
+      "automation_id": "",
+      "class_name": "",
+      "bbox": [
+        369,
+        181,
+        423,
+        200
+      ]
+    },
+    {
+      "layer": 3,
+      "ref": "uia:编辑(E)",
+      "role": "MenuItem",
+      "name": "编辑(E)",
+      "automation_id": "",
+      "class_name": "",
+      "bbox": [
+        260,
+        181,
+        313,
+        200
+      ]
+    },
+    {
+      "layer": 3,
+      "ref": "uia:文件(F)",
+      "role": "MenuItem",
+      "name": "文件(F)",
+      "automation_id": "",
+      "class_name": "",
+      "bbox": [
+        208,
+        181,
+        260,
+        200
+      ]
+    },
+    {
+      "layer": 3,
+      "ref": "uia: 100%",
+      "role": "Text",
+      "name": " 100%",
+      "automation_id": "",
+      "class_name": "",
+      "bbox": [
+        604,
+        622,
+        652,
+        642
+      ]
+    },
+    {
+      "layer": 3,
+      "ref": "uia:MenuBar",
+      "role": "MenuBar",
+      "name": "系统",
+      "automation_id": "MenuBar",
+      "class_name": "",
+      "bbox": [
+        208,
+        158,
+        230,
+        180
+      ]
+    },
+    {
+      "layer": 3,
+      "ref": "uia:系统",
+      "role": "MenuItem",
+      "name": "系统",
+      "automation_id": "",
+      "class_name": "",
+      "bbox": [
+        208,
+        158,
+        230,
+        180
+      ]
+    },
+    {
+      "layer": 3,
+      "ref": "uia:UpButton",
+      "role": "Button",
+      "name": "上一行",
+      "automation_id": "UpButton",
+      "class_name": "",
+      "bbox": [
+        875,
+        201,
+        892,
+        218
+      ]
+    },
+    {
+      "layer": 3,
+      "ref": "uia:DownButton",
+      "role": "Button",
+      "name": "下一行",
+      "automation_id": "DownButton",
+      "class_name": "",
+      "bbox": [
+        875,
+        603,
+        892,
+        620
+      ]
+    }
+  ],
+  "layer_totals": {
+    "1": 1,
+    "2": 3,
+    "3": 16
+  },
+  "registered_at": "2026-12-23T10:24:59",
+  "updated_at": "2026-12-23T10:24:59"
+}
