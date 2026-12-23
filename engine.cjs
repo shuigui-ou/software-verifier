@@ -72,6 +72,14 @@ async function runStep(drv, step, ctx) {
       if (typeof drv.scroll !== 'function') return { ok: false, err: '当前驱动不支持 scroll（仅 os 驱动）' };
       return await drv.scroll(step.x, step.y, step.delta || 0);
     }
+    // v1.12.2：层结构步骤（造层先于操作）——ensure 造层/复用层，返回层数分布与是否复用
+    case 'layer': {
+      if (typeof drv.captureLayer !== 'function') return { ok: false, err: '当前驱动不支持 layer（仅 os 驱动）' };
+      const r = await drv.captureLayer();
+      if (!r.ok) return r;
+      const lt = (r.layer && r.layer.layer_totals) || {};
+      return { ok: true, via: 'layer', layer: lt, coord_source: 'layer_bbox', reused: !!r.layer.reused, source: r.layer.source };
+    }
     case 'fillSel':
       return await drv.fillSel(step.sel, step.value || '');
     case 'fileSel':
