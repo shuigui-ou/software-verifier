@@ -151,6 +151,7 @@ const opt = {
   driver: 'browser', app: null, platform: 'android', caps: null,
   appiumUrl: 'localhost', appiumPort: 4723, port: 9420, heal: true, evolve: false,
   skill: null, strictEnv: false, strict: false, allowApi: false, question: false, noQuestion: false,
+  osInput: false, layerBuild: false, noLayerBuild: false,
 };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -202,6 +203,10 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--no-question') opt.noQuestion = true;
   // v1.12.0：--os-input 显式允许真实鼠标/键盘（默认禁止，防误点屏幕；os 驱动必需）
   else if (a === '--os-input') opt.osInput = true;
+  // v1.12.2：层结构开关（按 D:\屏幕视觉 宪章「造层先于操作」——启动时先造层/复用层）
+  //   --layer-build 强制重造层资产；--layer 只复用已有层（缺层即退回 UIA 树，不造层）
+  else if (a === '--layer-build') opt.layerBuild = true;
+  else if (a === '--layer') opt.noLayerBuild = true;
   else if (a === '--allow-api') opt.allowApi = true;
 }
 // --skill：零代码验收其他 skill——自动定位其目录下的 spec 并跑完整验证
@@ -223,13 +228,13 @@ if (!opt.spec && opt.skill) {
   console.error('[verify] 自动定位 skill spec：' + found);
 }
 
-if (!opt.spec || !opt.url) {
-  console.error('用法: node verify.cjs --spec <spec.json> --url <baseUrl> [--skill <skill目录> 自动定位 spec] [--driver browser|electron|miniprogram|appium|os] [--os-input（真实鼠标/键盘，默认关）] [--target <窗口标题子串>] [--out <dir>] [--evolve on] [--strict-env（把环境噪声也计入 FAIL）] [--question（强制按 6 类重问，答案纳入对账）] [--no-question（硬关追问，不弹确认）] [--allow-api（显式开启 api/openapi 网络步骤与断言）] [--exclude <功能ID,...>] [--ablate[=k]（受控消融：基线+去因子）] [--ablate-out <dir>]');
+if (!opt.spec || (!opt.url && opt.driver !== 'os')) {
+  console.error('用法: node verify.cjs --spec <spec.json> --url <baseUrl> [--skill <skill目录> 自动定位 spec] [--driver browser|electron|miniprogram|appium|os] [--os-input（真实鼠标/键盘，默认关）] [--target <窗口标题子串>] [--layer-build（强制造层）|--layer（只复用层）] [--out <dir>] [--evolve on] [--strict-env（把环境噪声也计入 FAIL）] [--question（强制按 6 类重问，答案纳入对账）] [--no-question（硬关追问，不弹确认）] [--allow-api（显式开启 api/openapi 网络步骤与断言）] [--exclude <功能ID,...>] [--ablate[=k]（受控消融：基线+去因子）] [--ablate-out <dir>]');
   process.exit(2);
 }
 
 const spec = JSON.parse(fs.readFileSync(opt.spec, 'utf8'));
-const BASE = opt.url.replace(/\/$/, '');
+const BASE = (opt.url || '').replace(/\/$/, '');
 const OUT = opt.out || (path.dirname(opt.spec) + '/verify_report');
 fs.mkdirSync(OUT, { recursive: true });
 const SHOTS = OUT + '/shots';
@@ -346,6 +351,11 @@ const evoAdvisory = (action) => { try { const g = evo ? evo.preActionGate({ acti
 
 // ---------- 驱动加载 ----------
 function loadDriver(name) {
+  // os 驱动不依赖 playwright-core：放前面，避免无浏览器环境被 resolvePwCore 卡死
+  if (name === 'os') {
+    const { createOsDriver } = require(SKILL_DIR + '/drivers/os.js');
+    return createOsDriver();
+  }
   const pwCore = resolvePwCore();
   if (name === 'browser' || name === 'electron') {
     const { makeDomDriver } = require(SKILL_DIR + '/drivers/dom.js');
@@ -602,16 +612,35 @@ try { Sup = require('./evolution-supervisor.cjs'); } catch (_e) { Sup = null; SU
   let sup = null; // P1：防偷懒监督器会话（fail-open；声明在 try 外以便 catch 也能访问）
   const errors = []; // 全局错误（最终汇总）
   try {
-    drv = loadDriver(opt.driver);
     // 真实鼠标/键盘（v1.12.0）：默认禁止；os 驱动必须显式 --os-input 才开启真实输入。
     if (opt.osInput) process.env.SV_OS_INPUT = '1';
     if (opt.driver === 'os' && !opt.osInput) {
       throw new Error('os 驱动需要显式 --os-input（真实鼠标/键盘不可逆，默认关；详见 SKILL.md「真实鼠标/键盘」）');
     }
+    drv = loadDriver(opt.driver);
     if (typeof drv.setHeal === 'function') drv.setHeal(opt.heal);
     // v1.12.0：os 驱动按 --target 设定目标窗口（所有真实输入仅限该窗口矩形内）。
     if (opt.driver === 'os' && typeof drv.setTarget === 'function') {
       drv.setTarget(opt.target || opt.app || null);
+    }
+    // v1.12.2：层结构（按 D:\屏幕视觉 宪章「造层先于操作」）——os 驱动默认先造层/复用层，
+    // 点击坐标取自层 bbox（coord_source=layer_bbox）；--layer-build 强制重造，--layer 只复用不造层。
+    if (opt.driver === 'os') {
+      log('🧱 [os] target=' + JSON.stringify(opt.target || opt.app || null) + ' · layerOpt.build=' + (!opt.noLayerBuild));
+      if (typeof drv.setLayerOpt === 'function') drv.setLayerOpt({ build: !opt.noLayerBuild });
+      if (opt.layerBuild || !opt.noLayerBuild) {
+        const lr = await drv.captureLayer().catch((e) => ({ ok: false, err: (e && e.message) || 'layer 失败' }));
+        if (lr && lr.ok) {
+          const lt = (lr.layer && lr.layer.layer_totals) || {};
+          result.layer = { ok: true, source: lr.layer.source, reused: !!lr.layer.reused, stale: !!lr.layer.stale, layer_totals: lt, window_class: lr.layer.window_class, registered_at: lr.layer.registered_at };
+          log('🧱 层结构：' + JSON.stringify(lt) + '（source=' + lr.layer.source + (lr.layer.stale ? '，stale→重造' : '') + '）');
+        } else {
+          result.layer = { ok: false, err: (lr && lr.err) || 'layer 失败' };
+          log('⚠️ 层结构未就绪：' + (lr && lr.err) + '（点击将退回 UIA 树 bounds；不静默假层）');
+        }
+      } else {
+        result.layer = { ok: true, skipped: true, reason: '--layer 只复用模式（不造层）' };
+      }
     }
 
     // ---------- 进化闭环（读取侧 + 行为改变）：启动前自愈预检 ----------
